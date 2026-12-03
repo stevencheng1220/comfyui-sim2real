@@ -12,9 +12,8 @@
 ## Project
 
 Four ComfyUI custom nodes (Python 3.12, torch, NumPy, Pillow) that convert simulator depth and
-instance segmentation into ControlNet conditioning. Installed editable into ComfyUI's environment;
-no runtime dependencies of its own. Setup: README `## Setup`; node inputs, outputs, and value
-ranges: README `## Nodes`.
+instance segmentation into ControlNet conditioning. Installed editable into ComfyUI's environment.
+Setup: README `## Setup`; node inputs, outputs, and value ranges: README `## Nodes`.
 
 ## Commands
 

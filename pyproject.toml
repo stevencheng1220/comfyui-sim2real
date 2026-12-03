@@ -14,7 +14,7 @@ authors = [
 ]
 keywords = ["comfyui", "controlnet", "depth", "sim2real", "isaac-sim"]
 
-dependencies = []  # ComfyUI provides torch/numpy/PIL at runtime
+dependencies = ["pydantic>=2,<3"]  # ComfyUI provides torch/numpy/PIL at runtime
 
 [project.optional-dependencies]
 dev = [
@@ -47,6 +47,11 @@ enable_error_code = ["ignore-without-code"]
 # name; anchoring module names at src/ and tests/ stops mypy crawling up into it.
 mypy_path = ["src", "tests"]
 explicit_package_bases = true
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
 
 [tool.ruff]
 line-length = 100
@@ -73,6 +78,7 @@ name = "Package layers"
 type = "layers"
 layers = [
     "comfyui_sim2real.service",
+    "comfyui_sim2real.schemas",
     "comfyui_sim2real.models",
     "comfyui_sim2real.constants",
 ]
