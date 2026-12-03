@@ -9,8 +9,16 @@ Nodes:
 
 import numpy as np
 import torch
+from pydantic import ValidationError
 
+from comfyui_sim2real.constants import (
+    ADE20K_PALETTE,
+    BACKGROUND_CLASS_ID,
+    BACKGROUND_INSTANCE_ID,
+    NUM_CLASSES,
+)
 from comfyui_sim2real.models import InputTypes
+from comfyui_sim2real.schemas import InstanceClassMapping
 
 
 class LoadDepthNPY:
@@ -290,10 +298,6 @@ class InstanceSegToADE20K:
         Raises:
             ValueError: If tensor invalid, JSON invalid, class IDs out of range, or unmapped IDs.
         """
-        import json
-
-        from .constants import ADE20K_PALETTE, NUM_CLASSES
-
         # Validate input tensor shape and dtype
         if segmentation.dim() != 3:
             raise ValueError(
@@ -305,48 +309,17 @@ class InstanceSegToADE20K:
         if segmentation.dtype != torch.int32:
             raise ValueError(f"Expected int32 segmentation tensor, got {segmentation.dtype}")
 
-        # Parse JSON mapping
         try:
-            mapping_raw = json.loads(id_to_class)
-        except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid JSON in id_to_class: {e}") from e
+            class_mapping = InstanceClassMapping.model_validate_json(id_to_class)
+        except ValidationError as error:
+            raise ValueError(
+                "id_to_class must be a JSON object of integer instance IDs to ADE20K class IDs "
+                f"in range [1, {NUM_CLASSES}]: {error}"
+            ) from error
 
-        if not isinstance(mapping_raw, dict):
-            raise ValueError(f"id_to_class must be a JSON object, got {type(mapping_raw).__name__}")
-
-        # Convert string keys to int and validate class IDs
         mapping: dict[int, int] = {}
-        for instance_id_str, class_id in mapping_raw.items():
-            try:
-                instance_id = int(instance_id_str)
-            except ValueError as exc:
-                raise ValueError(
-                    f"Instance ID must be an integer, got: {instance_id_str!r}"
-                ) from exc
-
-            if not isinstance(class_id, int):
-                raise ValueError(
-                    f"ADE20K class ID must be an integer, got {type(class_id).__name__} "
-                    f"for instance ID {instance_id}"
-                )
-
-            if not 1 <= class_id <= NUM_CLASSES:
-                raise ValueError(
-                    f"ADE20K class ID must be in range [1, {NUM_CLASSES}], "
-                    f"got {class_id} for instance ID {instance_id}. "
-                    f"(Class 0 is reserved for background and assigned automatically)"
-                )
-
-            if instance_id == 0:
-                raise ValueError(
-                    "Instance ID 0 cannot be mapped - it is always background. "
-                    "Remove '0' from id_to_class."
-                )
-
-            mapping[instance_id] = class_id
-
-        # Instance ID 0 always maps to class 0 (background)
-        mapping[0] = 0
+        mapping.update(class_mapping.root)
+        mapping[BACKGROUND_INSTANCE_ID] = BACKGROUND_CLASS_ID
 
         # Get unique instance IDs in the segmentation
         seg_np = segmentation.numpy()

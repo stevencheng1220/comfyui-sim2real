@@ -333,3 +333,12 @@ class TestInstanceSegToADE20K:
 
         with pytest.raises(ValueError, match=r"range.*1.*150"):
             node.convert(sample_segmentation, id_to_class)
+
+    def test_boolean_class_id_raises_error(
+        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
+    ) -> None:
+        """A JSON true is not an ADE20K class id."""
+        id_to_class = '{"1": true, "2": 35, "3": 13}'
+
+        with pytest.raises(ValueError, match="id_to_class"):
+            node.convert(sample_segmentation, id_to_class)

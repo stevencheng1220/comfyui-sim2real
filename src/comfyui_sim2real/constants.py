@@ -90,6 +90,10 @@ ADE20K_CLASS_NAMES = [
 # Number of semantic classes (excluding background)
 NUM_CLASSES = 150
 
+# Instance id 0 is the background; it always maps to ADE20K class 0
+BACKGROUND_INSTANCE_ID = 0
+BACKGROUND_CLASS_ID = 0
+
 # Full palette with class 0 (background) prepended: 151 entries total
 # Index directly with ADE20K class ID (0-150)
 ADE20K_PALETTE = [[0, 0, 0], *_ADE20K_PALETTE_150]

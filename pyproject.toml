@@ -14,7 +14,7 @@ authors = [
 ]
 keywords = ["comfyui", "controlnet", "depth", "sim2real", "isaac-sim"]
 
-dependencies = []  # ComfyUI provides torch/numpy/PIL at runtime
+dependencies = ["pydantic>=2,<3"]  # ComfyUI provides torch/numpy/PIL at runtime
 
 [project.optional-dependencies]
 dev = [
@@ -47,17 +47,34 @@ enable_error_code = ["ignore-without-code"]
 # name; anchoring module names at src/ and tests/ stops mypy crawling up into it.
 mypy_path = ["src", "tests"]
 explicit_package_bases = true
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
 
 [tool.ruff]
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "S", "RUF", "PT", "C4", "RET", "ARG", "PTH", "DTZ", "PLW1510"]
+select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "S", "RUF", "PT", "C4", "RET", "ARG", "PTH", "DTZ", "PLW1510", "TID251", "TID252"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
 # Tests assert and request fixtures for their side effects.
 "tests/**" = ["S101", "ARG001"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+# role-stems.md Value types: every record type is a Pydantic model.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"dataclasses".msg = "records are Pydantic models (role-stems.md Value types)"
+"typing.NamedTuple".msg = "records are Pydantic models (role-stems.md Value types)"
+"typing.TypedDict".msg = "records are Pydantic models (role-stems.md Value types)"
+"typing_extensions.NamedTuple".msg = "records are Pydantic models (role-stems.md Value types)"
+"typing_extensions.TypedDict".msg = "records are Pydantic models (role-stems.md Value types)"
+"collections.namedtuple".msg = "records are Pydantic models (role-stems.md Value types)"
 
 [tool.importlinter]
 root_package = "comfyui_sim2real"
@@ -70,6 +87,7 @@ name = "Package layers"
 type = "layers"
 layers = [
     "comfyui_sim2real.service",
+    "comfyui_sim2real.schemas",
     "comfyui_sim2real.models",
     "comfyui_sim2real.constants",
 ]
