@@ -292,7 +292,7 @@ class InstanceSegToADE20K:
         """
         import json
 
-        from .constants import ADE20K_PALETTE, NUM_CLASSES
+        from comfyui_sim2real.constants import ADE20K_PALETTE, NUM_CLASSES
 
         # Validate input tensor shape and dtype
         if segmentation.dim() != 3:
