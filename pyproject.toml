@@ -57,7 +57,7 @@ init_typed = true
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "S", "RUF", "PT", "C4", "RET", "ARG", "PTH", "DTZ", "PLW1510", "TID252"]
+select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "S", "RUF", "PT", "C4", "RET", "ARG", "PTH", "DTZ", "PLW1510", "TID251", "TID252"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
@@ -66,6 +66,15 @@ ignore = []
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+
+# role-stems.md Value types: every record type is a Pydantic model.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"dataclasses".msg = "records are Pydantic models (role-stems.md Value types)"
+"typing.NamedTuple".msg = "records are Pydantic models (role-stems.md Value types)"
+"typing.TypedDict".msg = "records are Pydantic models (role-stems.md Value types)"
+"typing_extensions.NamedTuple".msg = "records are Pydantic models (role-stems.md Value types)"
+"typing_extensions.TypedDict".msg = "records are Pydantic models (role-stems.md Value types)"
+"collections.namedtuple".msg = "records are Pydantic models (role-stems.md Value types)"
 
 [tool.importlinter]
 root_package = "comfyui_sim2real"
