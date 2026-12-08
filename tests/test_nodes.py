@@ -7,6 +7,12 @@ import numpy.typing as npt
 import pytest
 import torch
 
+from comfyui_sim2real.exceptions import (
+    InstanceMappingError,
+    InvalidDepthRangeError,
+    SegmentationFileNotFoundError,
+    SegmentationFormatError,
+)
 from comfyui_sim2real.service import (
     InstanceSegToADE20K,
     LoadDepthNPY,
@@ -105,10 +111,10 @@ class TestSimDepthToControlNet:
         """Test that near >= far raises error."""
         depth = torch.ones(1, 64, 64, 1)
 
-        with pytest.raises(ValueError, match=r"near.*must be less than far"):
+        with pytest.raises(InvalidDepthRangeError, match=r"near.*must be less than far"):
             node.convert(depth, near=10.0, far=5.0)
 
-        with pytest.raises(ValueError, match=r"near.*must be less than far"):
+        with pytest.raises(InvalidDepthRangeError, match=r"near.*must be less than far"):
             node.convert(depth, near=5.0, far=5.0)
 
     def test_batch_processing(self, node: SimDepthToControlNet) -> None:
@@ -204,7 +210,7 @@ class TestLoadSegmentationPNG:
 
     def test_file_not_found_raises_error(self, node: LoadSegmentationPNG, tmp_path: Path) -> None:
         """Test that missing file raises FileNotFoundError."""
-        with pytest.raises(FileNotFoundError, match="not found"):
+        with pytest.raises(SegmentationFileNotFoundError, match="not found"):
             node.load(str(tmp_path / "nonexistent.png"))
 
     def test_non_png_file_raises_error(self, node: LoadSegmentationPNG, tmp_path: Path) -> None:
@@ -212,7 +218,7 @@ class TestLoadSegmentationPNG:
         file_path = tmp_path / "test.jpg"
         file_path.touch()
 
-        with pytest.raises(ValueError, match="Expected PNG"):
+        with pytest.raises(SegmentationFormatError, match="Expected PNG"):
             node.load(str(file_path))
 
     def test_8bit_png_raises_error(self, node: LoadSegmentationPNG, tmp_path: Path) -> None:
@@ -224,7 +230,7 @@ class TestLoadSegmentationPNG:
         file_path = tmp_path / "8bit.png"
         Image.fromarray(img_data).save(file_path)
 
-        with pytest.raises(ValueError, match="16-bit grayscale"):
+        with pytest.raises(SegmentationFormatError, match="16-bit grayscale"):
             node.load(str(file_path))
 
     def test_roundtrip_matches_generator_export_format(
@@ -315,14 +321,14 @@ class TestInstanceSegToADE20K:
         # Only map instance 1, leaving 2 and 3 unmapped
         id_to_class = '{"1": 1}'
 
-        with pytest.raises(ValueError, match=r"Unmapped instance IDs.*2.*3"):
+        with pytest.raises(InstanceMappingError, match=r"Unmapped instance IDs.*2.*3"):
             node.convert(sample_segmentation, id_to_class)
 
     def test_invalid_json_raises_error(
         self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
     ) -> None:
         """Test that invalid JSON raises ValueError."""
-        with pytest.raises(ValueError, match="Invalid JSON"):
+        with pytest.raises(InstanceMappingError, match="Invalid JSON"):
             node.convert(sample_segmentation, "not valid json")
 
     def test_class_id_out_of_range_raises_error(
@@ -331,7 +337,7 @@ class TestInstanceSegToADE20K:
         """Test that ADE20K class ID > 150 raises ValueError."""
         id_to_class = '{"1": 151, "2": 35, "3": 13}'
 
-        with pytest.raises(ValueError, match=r"range.*1.*150"):
+        with pytest.raises(InstanceMappingError, match=r"range.*1.*150"):
             node.convert(sample_segmentation, id_to_class)
 
     def test_boolean_class_id_raises_error(
@@ -340,5 +346,5 @@ class TestInstanceSegToADE20K:
         """A JSON true is not an ADE20K class id."""
         id_to_class = '{"1": true, "2": 35, "3": 13}'
 
-        with pytest.raises(ValueError, match="id_to_class"):
+        with pytest.raises(InstanceMappingError, match="id_to_class"):
             node.convert(sample_segmentation, id_to_class)
