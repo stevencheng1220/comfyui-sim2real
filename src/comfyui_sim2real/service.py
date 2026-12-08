@@ -17,6 +17,12 @@ from comfyui_sim2real.constants import (
     BACKGROUND_INSTANCE_ID,
     NUM_CLASSES,
 )
+from comfyui_sim2real.exceptions import (
+    InstanceMappingError,
+    InvalidDepthRangeError,
+    SegmentationFileNotFoundError,
+    SegmentationFormatError,
+)
 from comfyui_sim2real.models import InputTypes
 from comfyui_sim2real.schemas import InstanceClassMapping
 
@@ -139,7 +145,7 @@ class SimDepthToControlNet:
             Tuple containing normalized depth tensor [B, H, W, 3] in range [0, 1].
         """
         if near >= far:
-            raise ValueError(f"near ({near}) must be less than far ({far})")
+            raise InvalidDepthRangeError(f"near ({near}) must be less than far ({far})")
 
         # Handle both single-channel and RGB depth inputs
         if depth.shape[-1] == 3:
@@ -212,15 +218,15 @@ class LoadSegmentationPNG:
         path = Path(file_path)
 
         if not path.exists():
-            raise FileNotFoundError(f"Segmentation file not found: {file_path}")
+            raise SegmentationFileNotFoundError(f"Segmentation file not found: {file_path}")
 
         if path.suffix.lower() != ".png":
-            raise ValueError(f"Expected PNG file, got: {path.suffix}")
+            raise SegmentationFormatError(f"Expected PNG file, got: {path.suffix}")
 
         img = Image.open(path)
 
         if img.mode != "I;16":
-            raise ValueError(
+            raise SegmentationFormatError(
                 f"Expected 16-bit grayscale PNG (mode I;16), got mode: {img.mode}. "
                 f"8-bit images cannot preserve instance IDs."
             )
@@ -300,19 +306,21 @@ class InstanceSegToADE20K:
         """
         # Validate input tensor shape and dtype
         if segmentation.dim() != 3:
-            raise ValueError(
+            raise SegmentationFormatError(
                 f"Expected segmentation tensor with 3 dimensions [1, H, W], "
                 f"got {segmentation.dim()}D tensor with shape {list(segmentation.shape)}"
             )
         if segmentation.shape[0] != 1:
-            raise ValueError(f"Expected batch size 1, got {segmentation.shape[0]}")
+            raise SegmentationFormatError(f"Expected batch size 1, got {segmentation.shape[0]}")
         if segmentation.dtype != torch.int32:
-            raise ValueError(f"Expected int32 segmentation tensor, got {segmentation.dtype}")
+            raise SegmentationFormatError(
+                f"Expected int32 segmentation tensor, got {segmentation.dtype}"
+            )
 
         try:
             class_mapping = InstanceClassMapping.model_validate_json(id_to_class)
         except ValidationError as error:
-            raise ValueError(
+            raise InstanceMappingError(
                 "id_to_class must be a JSON object of integer instance IDs to ADE20K class IDs "
                 f"in range [1, {NUM_CLASSES}]: {error}"
             ) from error
@@ -329,7 +337,7 @@ class InstanceSegToADE20K:
         unmapped_ids = unique_ids - set(mapping.keys())
         if unmapped_ids:
             unmapped_list = sorted(unmapped_ids)
-            raise ValueError(
+            raise InstanceMappingError(
                 f"Unmapped instance IDs found in segmentation: {unmapped_list}. "
                 f"Add these to id_to_class or verify your segmentation data."
             )
