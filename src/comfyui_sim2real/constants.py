@@ -94,6 +94,12 @@ NUM_CLASSES = 150
 BACKGROUND_INSTANCE_ID = 0
 BACKGROUND_CLASS_ID = 0
 
+# Channel count of an RGB depth image
+RGB_CHANNEL_COUNT = 3
+
+# A segmentation tensor is [1, H, W]
+SEGMENTATION_DIMENSION_COUNT = 3
+
 # Full palette with class 0 (background) prepended: 151 entries total
 # Index directly with ADE20K class ID (0-150)
 ADE20K_PALETTE = [[0, 0, 0], *_ADE20K_PALETTE_150]
