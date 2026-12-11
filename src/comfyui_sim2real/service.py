@@ -16,6 +16,8 @@ from comfyui_sim2real.constants import (
     BACKGROUND_CLASS_ID,
     BACKGROUND_INSTANCE_ID,
     NUM_CLASSES,
+    RGB_CHANNEL_COUNT,
+    SEGMENTATION_DIMENSION_COUNT,
 )
 from comfyui_sim2real.exceptions import (
     InstanceMappingError,
@@ -148,7 +150,7 @@ class SimDepthToControlNet:
             raise InvalidDepthRangeError(f"near ({near}) must be less than far ({far})")
 
         # Handle both single-channel and RGB depth inputs
-        if depth.shape[-1] == 3:
+        if depth.shape[-1] == RGB_CHANNEL_COUNT:
             # Take first channel if RGB (assume R=G=B for depth)
             depth = depth[..., 0:1]
 
@@ -305,7 +307,7 @@ class InstanceSegToADE20K:
             ValueError: If tensor invalid, JSON invalid, class IDs out of range, or unmapped IDs.
         """
         # Validate input tensor shape and dtype
-        if segmentation.dim() != 3:
+        if segmentation.dim() != SEGMENTATION_DIMENSION_COUNT:
             raise SegmentationFormatError(
                 f"Expected segmentation tensor with 3 dimensions [1, H, W], "
                 f"got {segmentation.dim()}D tensor with shape {list(segmentation.shape)}"
