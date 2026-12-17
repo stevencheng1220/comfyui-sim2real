@@ -54,9 +54,8 @@ jobs:
       - name: Dependency audit
         run: pip-audit --locked .
 
+      # Tracked files only: the checkout also holds .git and .venv. pipefail fails the step when
+      # git ls-files fails; with no path, betterleaks fs scans the whole working directory.
       - name: Secret scan
-        run: |
-          curl -fsSL -o /tmp/betterleaks.tar.gz https://github.com/betterleaks/betterleaks/releases/download/v1.8.1/betterleaks_1.8.1_linux_x64.tar.gz
-          echo "efa407244e1ea8e35f582b8a42becdeac08bdead04f68eb752adda722d583c2a  /tmp/betterleaks.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/betterleaks.tar.gz -C /tmp betterleaks
-          git ls-files -z | xargs -0 /tmp/betterleaks dir --no-banner --redact
+        shell: bash
+        run: git ls-files -z | xargs -0 betterleaks fs --no-banner --redact

@@ -82,6 +82,20 @@ wheels = [
 ]
 
 [[package]]
+name = "betterleaks-cli"
+version = "2.0.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/32/7b269ee67d580bded1d5297d4ffd8fc3ee308dbd9ecc502194546ceb306b/betterleaks_cli-2.0.3.tar.gz", hash = "sha256:15274f493643582ec11a4263446de218d3ad056ff99fc8d0af84db0645908c41", size = 2033741, upload-time = "2026-12-16T18:52:34.543Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/86/71/0e59bcd9026dad67ae649332044ca102a71504b949753a03c0b3577a999a/betterleaks_cli-2.0.3-py3-none-macosx_13_0_arm64.whl", hash = "sha256:75c130f846ab2bcfbf099be8f9716ce939538d43f1668e992738b28c31644a05", size = 10906918, upload-time = "2026-12-16T18:52:17.904Z" },
+    { url = "https://files.pythonhosted.org/packages/02/99/62eeefb198e96c45893e26182784efd5906a5373cf0187ea56ce8345d1a9/betterleaks_cli-2.0.3-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:7b9454b9ed2045ba6b9f93a275f8f38c8a52b74d508af065539f19434eec3ded", size = 11853176, upload-time = "2026-12-16T18:52:20.473Z" },
+    { url = "https://files.pythonhosted.org/packages/da/ba/a17a7d7b94d9632dba3d85acd1b28979fb4ce2829858d289a6c11727a077/betterleaks_cli-2.0.3-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:71f9d52b22ba2226ef6abfe25e70403d26c885f87593ca007f6d0b43818e0fcb", size = 10534953, upload-time = "2026-12-16T18:52:23.134Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/1d/3c5f7fcc0fbea3d17f5c4b25b2de92f89c1d48d3674ba24fde222a20e82f/betterleaks_cli-2.0.3-py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4420aa9c434a25b0cc5ad9e68b61627cbb058c5a9714d58e16d8271c4bd17fe4", size = 11689028, upload-time = "2026-12-16T18:52:25.776Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/cb/b31e2239558ccf7b693eef37a4c4c8e0308185ccb9525132cbf47049775c/betterleaks_cli-2.0.3-py3-none-win_amd64.whl", hash = "sha256:ec06a553c9002c6f0572df7c712742a89c690fc7540fdce8fb9f0e6b3b8d49a0", size = 11927771, upload-time = "2026-12-16T18:52:28.987Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/6d/b5c113dc48795c629596909911dd162d749656fb9e582b02fd9845c4c319/betterleaks_cli-2.0.3-py3-none-win_arm64.whl", hash = "sha256:763d3363a85c12f3417f2a34a6723d96607469fa71699609d8bf1a9b45b54786", size = 10653987, upload-time = "2026-12-16T18:52:32.193Z" },
+]
+
+[[package]]
 name = "boolean-py"
 version = "5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -276,6 +290,7 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
+    { name = "betterleaks-cli" },
     { name = "import-linter" },
     { name = "mypy" },
     { name = "numpy" },
@@ -289,6 +304,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "betterleaks-cli", marker = "extra == 'dev'", specifier = ">=2.0.3,<3" },
     { name = "import-linter", marker = "extra == 'dev'", specifier = ">=2.17" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.4,<2.5" },
     { name = "numpy", marker = "extra == 'dev'", specifier = ">=1.24.0" },
