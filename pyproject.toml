@@ -18,6 +18,7 @@ dependencies = ["pydantic>=2,<3"]  # ComfyUI provides torch/numpy/PIL at runtime
 
 [project.optional-dependencies]
 dev = [
+    "betterleaks-cli>=2.0.3,<3",
     "import-linter>=2.17",
     "mypy>=2.4,<2.5",
     "pip-audit>=2.10",
@@ -59,13 +60,16 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "S", "RUF", "PT", "C4", "RET", "ARG", "PTH", "DTZ", "PLW1510", "PLW0603", "PLR0124", "TID251", "TID252", "C901", "BLE001", "ERA001", "PLR2004"]
-ignore = ["S603"]
+# S105 flags every string bound to a name like `TOKEN` or `PASS`, placeholders included;
+# Betterleaks (`secret-scan-pinned`) finds real secrets. S506 flags every `yaml.load` of a
+# `SafeLoader` subclass; `yaml-safe-load` decides YAML loaders.
+ignore = ["S105", "S506", "S603"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests assert, request fixtures for their side effects, implement protocol
 # signatures in fakes, hold fake credentials, run tools from PATH as the hosts
 # do, and pin expected values inline.
-"tests/**" = ["S101", "ARG001", "ARG002", "S105", "S106", "S607", "PLR2004"]
+"tests/**" = ["S101", "ARG001", "ARG002", "S106", "S607", "PLR2004"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
