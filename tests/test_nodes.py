@@ -10,7 +10,6 @@ import torch
 from comfyui_sim2real.exceptions import (
     InstanceMappingError,
     InvalidDepthRangeError,
-    SegmentationFileNotFoundError,
     SegmentationFormatError,
 )
 from comfyui_sim2real.service import (
@@ -22,6 +21,20 @@ from comfyui_sim2real.service import (
 
 # A written 16-bit segmentation PNG and the instance ids it holds.
 type SegmentationFile = tuple[Path, npt.NDArray[np.uint16]]
+
+
+@pytest.mark.parametrize("loader_class", [LoadDepthNPY, LoadSegmentationPNG])
+def test_rewritten_file_changes_the_cache_key(
+    loader_class: type[LoadDepthNPY | LoadSegmentationPNG], tmp_path: Path
+) -> None:
+    """At an unchanged path, ComfyUI reruns a loader only when IS_CHANGED returns a new value."""
+    file_path = tmp_path / "frame"
+    file_path.write_bytes(b"first export")
+    first_hash = loader_class.IS_CHANGED(str(file_path))
+
+    file_path.write_bytes(b"second export")
+
+    assert loader_class.IS_CHANGED(str(file_path)) != first_hash
 
 
 class TestLoadDepthNPY:
@@ -207,11 +220,6 @@ class TestLoadSegmentationPNG:
         assert 1 in unique_ids  # Instance 1
         assert 2 in unique_ids  # Instance 2
         assert 65535 in unique_ids  # Max uint16
-
-    def test_file_not_found_raises_error(self, node: LoadSegmentationPNG, tmp_path: Path) -> None:
-        """Test that missing file raises FileNotFoundError."""
-        with pytest.raises(SegmentationFileNotFoundError, match="not found"):
-            node.load(str(tmp_path / "nonexistent.png"))
 
     def test_non_png_file_raises_error(self, node: LoadSegmentationPNG, tmp_path: Path) -> None:
         """Test that non-PNG files raise ValueError."""

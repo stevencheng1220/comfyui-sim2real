@@ -70,6 +70,7 @@ dependency audit, and a secret scan on every push. Agent rules are in [`CLAUDE.m
 Loads a metric depth map from a `.npy` file.
 
 - Input `file_path` (STRING): path to the `.npy` file; non-float32 arrays are cast to float32.
+- A file rewritten at the same path loads again on the next run.
 - Output `depth` (IMAGE): tensor `[1, H, W, 1]` in meters.
 
 ### SimDepthToControlNet
@@ -88,6 +89,7 @@ Loads an instance segmentation map. Rejects anything but a 16-bit grayscale PNG 
 since 8 bits cannot hold the instance ids.
 
 - Input `file_path` (STRING): path to the PNG.
+- A file rewritten at the same path loads again on the next run.
 - Output `segmentation` (SEGMENTATION): tensor `[1, H, W]` of int32 instance ids.
 
 ### InstanceSegToADE20K

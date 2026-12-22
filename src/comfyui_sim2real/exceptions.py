@@ -1,13 +1,9 @@
-"""Errors the sim-to-real nodes raise on bad simulator data; each is a ValueError or
-FileNotFoundError, as the node contract states."""
+"""Errors the sim-to-real nodes raise on bad simulator data; each is a ValueError, as the node
+contract states."""
 
 
 class InvalidDepthRangeError(ValueError):
     """The near plane is not closer than the far plane."""
-
-
-class SegmentationFileNotFoundError(FileNotFoundError):
-    """The segmentation PNG path does not exist."""
 
 
 class SegmentationFormatError(ValueError):

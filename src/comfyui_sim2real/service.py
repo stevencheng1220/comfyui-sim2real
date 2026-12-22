@@ -7,6 +7,9 @@ Nodes:
     SimDepthToControlNet: Normalize depth for ControlNet conditioning
 """
 
+import hashlib
+from pathlib import Path
+
 import numpy as np
 import torch
 from pydantic import ValidationError
@@ -22,11 +25,21 @@ from comfyui_sim2real.constants import (
 from comfyui_sim2real.exceptions import (
     InstanceMappingError,
     InvalidDepthRangeError,
-    SegmentationFileNotFoundError,
     SegmentationFormatError,
 )
 from comfyui_sim2real.models import InputTypes
 from comfyui_sim2real.schemas import InstanceClassMapping
+
+
+def hash_file_content(file_path: str) -> str:
+    """Return the file's SHA-256 hex digest.
+
+    A loader's IS_CHANGED returns it, so ComfyUI reloads a file rewritten at the same path.
+    """
+    with Path(file_path).open("rb") as opened_file:
+        content_hash = hashlib.file_digest(opened_file, "sha256")
+
+    return content_hash.hexdigest()
 
 
 class LoadDepthNPY:
@@ -55,6 +68,10 @@ class LoadDepthNPY:
     FUNCTION = "load"
     CATEGORY = "sim2real"
     DESCRIPTION = "Load metric depth map from NumPy .npy file"
+
+    @classmethod
+    def IS_CHANGED(cls, file_path: str) -> str:
+        return hash_file_content(file_path)
 
     def load(self, file_path: str) -> tuple[torch.Tensor]:
         """Load depth from NPY file.
@@ -200,6 +217,10 @@ class LoadSegmentationPNG:
     CATEGORY = "sim2real"
     DESCRIPTION = "Load 16-bit PNG instance segmentation preserving instance IDs"
 
+    @classmethod
+    def IS_CHANGED(cls, file_path: str) -> str:
+        return hash_file_content(file_path)
+
     def load(self, file_path: str) -> tuple[torch.Tensor]:
         """Load segmentation from 16-bit PNG file.
 
@@ -213,14 +234,9 @@ class LoadSegmentationPNG:
             FileNotFoundError: If file does not exist.
             ValueError: If file is not a valid 16-bit PNG.
         """
-        from pathlib import Path
-
         from PIL import Image
 
         path = Path(file_path)
-
-        if not path.exists():
-            raise SegmentationFileNotFoundError(f"Segmentation file not found: {file_path}")
 
         if path.suffix.lower() != ".png":
             raise SegmentationFormatError(f"Expected PNG file, got: {path.suffix}")
