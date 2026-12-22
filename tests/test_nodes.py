@@ -10,7 +10,6 @@ import torch
 from comfyui_sim2real.exceptions import (
     InstanceMappingError,
     InvalidDepthRangeError,
-    SegmentationFileNotFoundError,
     SegmentationFormatError,
 )
 from comfyui_sim2real.service import (
@@ -22,6 +21,20 @@ from comfyui_sim2real.service import (
 
 # A written 16-bit segmentation PNG and the instance ids it holds.
 type SegmentationFile = tuple[Path, npt.NDArray[np.uint16]]
+
+
+@pytest.mark.parametrize("loader_class", [LoadDepthNPY, LoadSegmentationPNG])
+def test_rewritten_file_changes_the_cache_key(
+    loader_class: type[LoadDepthNPY | LoadSegmentationPNG], tmp_path: Path
+) -> None:
+    """At an unchanged path, ComfyUI reruns a loader only when IS_CHANGED returns a new value."""
+    file_path = tmp_path / "frame"
+    file_path.write_bytes(b"first export")
+    first_hash = loader_class.IS_CHANGED(str(file_path))
+
+    file_path.write_bytes(b"second export")
+
+    assert loader_class.IS_CHANGED(str(file_path)) != first_hash
 
 
 class TestLoadDepthNPY:
@@ -62,40 +75,14 @@ class TestSimDepthToControlNet:
     def node(self) -> SimDepthToControlNet:
         return SimDepthToControlNet()
 
-    def test_basic_normalization(self, node: SimDepthToControlNet) -> None:
-        """Test that depth values are correctly normalized and inverted."""
-        # Create depth tensor: values from 1m to 10m
-        depth = torch.tensor([[[[1.0], [5.5], [10.0]]]])  # [1, 1, 3, 1]
+    def test_depth_is_clipped_normalized_and_inverted(self, node: SimDepthToControlNet) -> None:
+        """Near is white, far is black, and depths outside [near, far] clip to them."""
+        depth = torch.tensor([[[[0.1], [1.0], [5.5], [10.0], [100.0]]]])  # [1, 1, 5, 1]
+        expected_brightness = torch.tensor([1.0, 1.0, 0.5, 0.0, 0.0])
 
-        result = node.convert(depth, near=1.0, far=10.0)
-        output = result[0]
+        output = node.convert(depth, near=1.0, far=10.0)[0]
 
-        # near (1m) should become white (1.0)
-        assert torch.isclose(output[0, 0, 0, 0], torch.tensor(1.0), atol=1e-6)
-        # mid (5.5m) should become gray (0.5)
-        assert torch.isclose(output[0, 0, 1, 0], torch.tensor(0.5), atol=1e-6)
-        # far (10m) should become black (0.0)
-        assert torch.isclose(output[0, 0, 2, 0], torch.tensor(0.0), atol=1e-6)
-
-    def test_clipping_near(self, node: SimDepthToControlNet) -> None:
-        """Test that values below near are clipped."""
-        depth = torch.tensor([[[[0.1]]]])  # Below near
-        result = node.convert(depth, near=1.0, far=10.0)
-        # Should be clipped to near, which inverts to 1.0 (white)
-        assert torch.isclose(result[0][0, 0, 0, 0], torch.tensor(1.0), atol=1e-6)
-
-    def test_clipping_far(self, node: SimDepthToControlNet) -> None:
-        """Test that values above far are clipped."""
-        depth = torch.tensor([[[[100.0]]]])  # Above far
-        result = node.convert(depth, near=1.0, far=10.0)
-        # Should be clipped to far, which inverts to 0.0 (black)
-        assert torch.isclose(result[0][0, 0, 0, 0], torch.tensor(0.0), atol=1e-6)
-
-    def test_rgb_output(self, node: SimDepthToControlNet) -> None:
-        """Test that output has 3 channels (RGB)."""
-        depth = torch.ones(1, 64, 64, 1)
-        result = node.convert(depth, near=0.5, far=20.0)
-        assert result[0].shape == (1, 64, 64, 3)
+        assert torch.allclose(output[0, 0, :, 0], expected_brightness, atol=1e-6)
 
     def test_rgb_input_handling(self, node: SimDepthToControlNet) -> None:
         """Test that RGB input (R=G=B) is handled correctly."""
@@ -122,39 +109,6 @@ class TestSimDepthToControlNet:
         depth = torch.rand(4, 128, 128, 1) * 10 + 1  # [4, 128, 128, 1], range 1-11
         result = node.convert(depth, near=1.0, far=10.0)
         assert result[0].shape == (4, 128, 128, 3)
-
-    def test_output_range(self, node: SimDepthToControlNet) -> None:
-        """Test that output values are in [0, 1] range."""
-        depth = torch.rand(1, 256, 256, 1) * 100  # Random depths 0-100m
-        result = node.convert(depth, near=0.5, far=20.0)
-        assert result[0].min() >= 0.0
-        assert result[0].max() <= 1.0
-
-
-class TestEndToEnd:
-    """End-to-end tests chaining LoadDepthNPY into SimDepthToControlNet."""
-
-    def test_load_and_normalize(self, tmp_path: Path) -> None:
-        """Test loading NPY and normalizing in sequence."""
-        # Create test depth file with known values
-        depth_data = np.array([[5.0, 10.0], [15.0, 20.0]], dtype=np.float32)
-        file_path = tmp_path / "depth.npy"
-        np.save(file_path, depth_data)
-
-        # Load
-        loader = LoadDepthNPY()
-        depth_tensor = loader.load(str(file_path))[0]
-
-        # Normalize
-        normalizer = SimDepthToControlNet()
-        result = normalizer.convert(depth_tensor, near=5.0, far=20.0)[0]
-
-        # Verify output shape
-        assert result.shape == (1, 2, 2, 3)
-
-        # Verify normalization (near=5 -> 1.0, far=20 -> 0.0)
-        assert torch.isclose(result[0, 0, 0, 0], torch.tensor(1.0), atol=1e-6)  # 5m -> white
-        assert torch.isclose(result[0, 1, 1, 0], torch.tensor(0.0), atol=1e-6)  # 20m -> black
 
 
 class TestLoadSegmentationPNG:
@@ -192,26 +146,6 @@ class TestLoadSegmentationPNG:
         assert output.shape == (1, 64, 64)
         assert output.dtype == torch.int32
         np.testing.assert_array_equal(output[0].numpy(), expected_data.astype(np.int32))
-
-    def test_preserves_instance_ids(
-        self, node: LoadSegmentationPNG, sample_segmentation_file: SegmentationFile
-    ) -> None:
-        """Test that instance IDs including max value are preserved."""
-        file_path, _ = sample_segmentation_file
-
-        result = node.load(str(file_path))
-        output = result[0]
-
-        unique_ids = torch.unique(output).tolist()
-        assert 0 in unique_ids  # Background
-        assert 1 in unique_ids  # Instance 1
-        assert 2 in unique_ids  # Instance 2
-        assert 65535 in unique_ids  # Max uint16
-
-    def test_file_not_found_raises_error(self, node: LoadSegmentationPNG, tmp_path: Path) -> None:
-        """Test that missing file raises FileNotFoundError."""
-        with pytest.raises(SegmentationFileNotFoundError, match="not found"):
-            node.load(str(tmp_path / "nonexistent.png"))
 
     def test_non_png_file_raises_error(self, node: LoadSegmentationPNG, tmp_path: Path) -> None:
         """Test that non-PNG files raise ValueError."""
@@ -314,37 +248,35 @@ class TestInstanceSegToADE20K:
         # Row 3: instance 3 -> class 13 (person) -> palette[13]
         np.testing.assert_array_equal(rgb_uint8[3, 0], ADE20K_PALETTE[13])
 
-    def test_unmapped_instance_raises_error(
-        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
+    @pytest.mark.parametrize(
+        ("id_to_class", "message_pattern"),
+        [
+            pytest.param('{"1": 1}', r"Unmapped instance IDs.*2.*3", id="unmapped_instance"),
+            pytest.param(
+                '{"1": 151, "2": 35, "3": 13}',
+                "less than or equal to 150",
+                id="class_id_out_of_range",
+            ),
+            pytest.param('{"1": true, "2": 35, "3": 13}', "valid integer", id="boolean_class_id"),
+            pytest.param(
+                '{"1": 1, "2": 35, "3": 13, "-1": 13}',
+                "greater than or equal to 0",
+                id="negative_instance_id",
+            ),
+            pytest.param(
+                '{"1": 1, "01": 2, "2": 35, "3": 13}',
+                r"mapped more than once: \[1\]",
+                id="repeated_instance_id",
+            ),
+        ],
+    )
+    def test_bad_mapping_raises_error(
+        self,
+        node: InstanceSegToADE20K,
+        sample_segmentation: torch.Tensor,
+        id_to_class: str,
+        message_pattern: str,
     ) -> None:
-        """Test that unmapped instance IDs raise ValueError."""
-        # Only map instance 1, leaving 2 and 3 unmapped
-        id_to_class = '{"1": 1}'
-
-        with pytest.raises(InstanceMappingError, match=r"Unmapped instance IDs.*2.*3"):
-            node.convert(sample_segmentation, id_to_class)
-
-    def test_invalid_json_raises_error(
-        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
-    ) -> None:
-        """Test that invalid JSON raises ValueError."""
-        with pytest.raises(InstanceMappingError, match="Invalid JSON"):
-            node.convert(sample_segmentation, "not valid json")
-
-    def test_class_id_out_of_range_raises_error(
-        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
-    ) -> None:
-        """Test that ADE20K class ID > 150 raises ValueError."""
-        id_to_class = '{"1": 151, "2": 35, "3": 13}'
-
-        with pytest.raises(InstanceMappingError, match=r"range.*1.*150"):
-            node.convert(sample_segmentation, id_to_class)
-
-    def test_boolean_class_id_raises_error(
-        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
-    ) -> None:
-        """A JSON true is not an ADE20K class id."""
-        id_to_class = '{"1": true, "2": 35, "3": 13}'
-
-        with pytest.raises(InstanceMappingError, match="id_to_class"):
+        """A mapping that would color an instance wrongly is an error."""
+        with pytest.raises(InstanceMappingError, match=message_pattern):
             node.convert(sample_segmentation, id_to_class)

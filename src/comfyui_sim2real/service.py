@@ -7,6 +7,9 @@ Nodes:
     SimDepthToControlNet: Normalize depth for ControlNet conditioning
 """
 
+import hashlib
+from pathlib import Path
+
 import numpy as np
 import torch
 from pydantic import ValidationError
@@ -22,11 +25,21 @@ from comfyui_sim2real.constants import (
 from comfyui_sim2real.exceptions import (
     InstanceMappingError,
     InvalidDepthRangeError,
-    SegmentationFileNotFoundError,
     SegmentationFormatError,
 )
 from comfyui_sim2real.models import InputTypes
 from comfyui_sim2real.schemas import InstanceClassMapping
+
+
+def hash_file_content(file_path: str) -> str:
+    """Return the file's SHA-256 hex digest.
+
+    A loader's IS_CHANGED returns it, so ComfyUI reloads a file rewritten at the same path.
+    """
+    with Path(file_path).open("rb") as opened_file:
+        content_hash = hashlib.file_digest(opened_file, "sha256")
+
+    return content_hash.hexdigest()
 
 
 class LoadDepthNPY:
@@ -56,6 +69,10 @@ class LoadDepthNPY:
     CATEGORY = "sim2real"
     DESCRIPTION = "Load metric depth map from NumPy .npy file"
 
+    @classmethod
+    def IS_CHANGED(cls, file_path: str) -> str:
+        return hash_file_content(file_path)
+
     def load(self, file_path: str) -> tuple[torch.Tensor]:
         """Load depth from NPY file.
 
@@ -70,9 +87,9 @@ class LoadDepthNPY:
         if depth.dtype != np.float32:
             depth = depth.astype(np.float32)
 
-        tensor = torch.from_numpy(depth).unsqueeze(0).unsqueeze(-1)
+        depth_tensor = torch.from_numpy(depth).unsqueeze(0).unsqueeze(-1)
 
-        return (tensor,)
+        return (depth_tensor,)
 
 
 class SimDepthToControlNet:
@@ -161,7 +178,7 @@ class SimDepthToControlNet:
         depth_inverted = 1.0 - depth_normalized
 
         # Expand to RGB (ControlNet expects 3 channels)
-        depth_rgb = depth_inverted.expand(-1, -1, -1, 3)
+        depth_rgb = depth_inverted.expand(-1, -1, -1, RGB_CHANNEL_COUNT)
 
         return (depth_rgb,)
 
@@ -200,6 +217,10 @@ class LoadSegmentationPNG:
     CATEGORY = "sim2real"
     DESCRIPTION = "Load 16-bit PNG instance segmentation preserving instance IDs"
 
+    @classmethod
+    def IS_CHANGED(cls, file_path: str) -> str:
+        return hash_file_content(file_path)
+
     def load(self, file_path: str) -> tuple[torch.Tensor]:
         """Load segmentation from 16-bit PNG file.
 
@@ -213,36 +234,32 @@ class LoadSegmentationPNG:
             FileNotFoundError: If file does not exist.
             ValueError: If file is not a valid 16-bit PNG.
         """
-        from pathlib import Path
-
         from PIL import Image
 
         path = Path(file_path)
 
-        if not path.exists():
-            raise SegmentationFileNotFoundError(f"Segmentation file not found: {file_path}")
-
         if path.suffix.lower() != ".png":
             raise SegmentationFormatError(f"Expected PNG file, got: {path.suffix}")
 
-        img = Image.open(path)
+        segmentation_image = Image.open(path)
 
-        if img.mode != "I;16":
+        if segmentation_image.mode != "I;16":
             raise SegmentationFormatError(
-                f"Expected 16-bit grayscale PNG (mode I;16), got mode: {img.mode}. "
+                "Expected 16-bit grayscale PNG (mode I;16), "
+                f"got mode: {segmentation_image.mode}. "
                 f"8-bit images cannot preserve instance IDs."
             )
 
         # Convert to numpy array (PIL returns uint16 for I;16 mode)
-        seg_array = np.array(img)
+        seg_array = np.array(segmentation_image)
 
         # Convert to int32 to preserve full range and match downstream expectations
         seg_int32 = seg_array.astype(np.int32)
 
         # Create torch tensor with batch dimension [1, H, W]
-        tensor = torch.from_numpy(seg_int32).unsqueeze(0)
+        segmentation_tensor = torch.from_numpy(seg_int32).unsqueeze(0)
 
-        return (tensor,)
+        return (segmentation_tensor,)
 
 
 class InstanceSegToADE20K:
@@ -253,7 +270,7 @@ class InstanceSegToADE20K:
 
     The id_to_class parameter maps instance IDs to ADE20K class IDs:
         - Keys: Instance IDs as strings (e.g., "1", "2", "3")
-        - Values: ADE20K class IDs (1-150, see ade20k_palette.py for class names)
+        - Values: ADE20K class IDs (1-150, see ADE20K_CLASS_NAMES in constants.py)
 
     Special handling:
         - Instance ID 0 always maps to ADE20K class 0 (background, black)
@@ -320,15 +337,14 @@ class InstanceSegToADE20K:
             )
 
         try:
-            class_mapping = InstanceClassMapping.model_validate_json(id_to_class)
+            class_mapping = InstanceClassMapping.model_validate(id_to_class)
         except ValidationError as error:
             raise InstanceMappingError(
                 "id_to_class must be a JSON object of integer instance IDs to ADE20K class IDs "
                 f"in range [1, {NUM_CLASSES}]: {error}"
             ) from error
 
-        mapping: dict[int, int] = {}
-        mapping.update(class_mapping.root)
+        mapping = dict(class_mapping.root)
         mapping[BACKGROUND_INSTANCE_ID] = BACKGROUND_CLASS_ID
 
         # Get unique instance IDs in the segmentation
@@ -347,7 +363,8 @@ class InstanceSegToADE20K:
         # Build lookup table for vectorized conversion
         # Find max instance ID to size the lookup table
         max_instance_id = max(unique_ids)
-        lookup_table = np.zeros((max_instance_id + 1, 3), dtype=np.uint8)
+        lookup_table_shape = (max_instance_id + 1, RGB_CHANNEL_COUNT)
+        lookup_table = np.zeros(lookup_table_shape, dtype=np.uint8)
 
         for instance_id, class_id in mapping.items():
             if instance_id <= max_instance_id:
@@ -360,6 +377,6 @@ class InstanceSegToADE20K:
 
         # Convert to float32 [0, 1] and add batch dimension
         rgb_float = rgb_uint8.astype(np.float32) / 255.0
-        tensor = torch.from_numpy(rgb_float).unsqueeze(0)  # [1, H, W, 3]
+        rgb_tensor = torch.from_numpy(rgb_float).unsqueeze(0)  # [1, H, W, 3]
 
-        return (tensor,)
+        return (rgb_tensor,)
