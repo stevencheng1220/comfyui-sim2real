@@ -336,15 +336,14 @@ class InstanceSegToADE20K:
             )
 
         try:
-            class_mapping = InstanceClassMapping.model_validate_json(id_to_class)
+            class_mapping = InstanceClassMapping.model_validate(id_to_class)
         except ValidationError as error:
             raise InstanceMappingError(
                 "id_to_class must be a JSON object of integer instance IDs to ADE20K class IDs "
                 f"in range [1, {NUM_CLASSES}]: {error}"
             ) from error
 
-        mapping: dict[int, int] = {}
-        mapping.update(class_mapping.root)
+        mapping = dict(class_mapping.root)
         mapping[BACKGROUND_INSTANCE_ID] = BACKGROUND_CLASS_ID
 
         # Get unique instance IDs in the segmentation

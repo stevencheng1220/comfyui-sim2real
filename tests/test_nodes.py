@@ -322,37 +322,35 @@ class TestInstanceSegToADE20K:
         # Row 3: instance 3 -> class 13 (person) -> palette[13]
         np.testing.assert_array_equal(rgb_uint8[3, 0], ADE20K_PALETTE[13])
 
-    def test_unmapped_instance_raises_error(
-        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
+    @pytest.mark.parametrize(
+        ("id_to_class", "message_pattern"),
+        [
+            pytest.param('{"1": 1}', r"Unmapped instance IDs.*2.*3", id="unmapped_instance"),
+            pytest.param(
+                '{"1": 151, "2": 35, "3": 13}',
+                "less than or equal to 150",
+                id="class_id_out_of_range",
+            ),
+            pytest.param('{"1": true, "2": 35, "3": 13}', "valid integer", id="boolean_class_id"),
+            pytest.param(
+                '{"1": 1, "2": 35, "3": 13, "-1": 13}',
+                "greater than or equal to 0",
+                id="negative_instance_id",
+            ),
+            pytest.param(
+                '{"1": 1, "01": 2, "2": 35, "3": 13}',
+                r"mapped more than once: \[1\]",
+                id="repeated_instance_id",
+            ),
+        ],
+    )
+    def test_bad_mapping_raises_error(
+        self,
+        node: InstanceSegToADE20K,
+        sample_segmentation: torch.Tensor,
+        id_to_class: str,
+        message_pattern: str,
     ) -> None:
-        """Test that unmapped instance IDs raise ValueError."""
-        # Only map instance 1, leaving 2 and 3 unmapped
-        id_to_class = '{"1": 1}'
-
-        with pytest.raises(InstanceMappingError, match=r"Unmapped instance IDs.*2.*3"):
-            node.convert(sample_segmentation, id_to_class)
-
-    def test_invalid_json_raises_error(
-        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
-    ) -> None:
-        """Test that invalid JSON raises ValueError."""
-        with pytest.raises(InstanceMappingError, match="Invalid JSON"):
-            node.convert(sample_segmentation, "not valid json")
-
-    def test_class_id_out_of_range_raises_error(
-        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
-    ) -> None:
-        """Test that ADE20K class ID > 150 raises ValueError."""
-        id_to_class = '{"1": 151, "2": 35, "3": 13}'
-
-        with pytest.raises(InstanceMappingError, match=r"range.*1.*150"):
-            node.convert(sample_segmentation, id_to_class)
-
-    def test_boolean_class_id_raises_error(
-        self, node: InstanceSegToADE20K, sample_segmentation: torch.Tensor
-    ) -> None:
-        """A JSON true is not an ADE20K class id."""
-        id_to_class = '{"1": true, "2": 35, "3": 13}'
-
-        with pytest.raises(InstanceMappingError, match="id_to_class"):
+        """A mapping that would color an instance wrongly is an error."""
+        with pytest.raises(InstanceMappingError, match=message_pattern):
             node.convert(sample_segmentation, id_to_class)

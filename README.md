@@ -103,4 +103,5 @@ Colors an instance map with the ADE20K palette for segmentation ControlNets.
 - Output `segmentation_ade20k` (IMAGE): RGB tensor `[1, H, W, 3]` in `[0, 1]`.
 
 Instance id 0 is always background (black) and cannot be mapped. Any other id in the map that is
-missing from `id_to_class` raises an error.
+missing from `id_to_class` raises an error. A negative or repeated instance id in `id_to_class`
+also raises an error; `"1"` and `"01"` are the same id.
