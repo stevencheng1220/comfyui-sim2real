@@ -69,7 +69,8 @@ dependency audit, and a secret scan on every push. Agent rules are in [`CLAUDE.m
 
 Loads a metric depth map from a `.npy` file.
 
-- Input `file_path` (STRING): path to the `.npy` file; non-float32 arrays are cast to float32.
+- Input `file_path` (STRING): path to a `.npy` file holding a 2-D `[H, W]` array; non-float32
+  arrays are cast to float32.
 - A file rewritten at the same path loads again on the next run.
 - Output `depth` (IMAGE): tensor `[1, H, W, 1]` in meters.
 
@@ -79,8 +80,8 @@ Converts metric depth to ControlNet depth: clips to `[near, far]`, normalizes, a
 is white and far is black.
 
 - Input `depth` (IMAGE): from `LoadDepthNPY`; a 3-channel input uses its first channel.
-- Input `near` (FLOAT, default `0.1`) and `far` (FLOAT, default `10.0`): clipping distances in
-  meters; `near` must be less than `far`.
+- Input `near` (FLOAT, default `0.1`, range 0.0–1000.0) and `far` (FLOAT, default `10.0`, range
+  0.1–1000.0): clipping distances in meters; `near` must be less than `far`.
 - Output `depth_controlnet` (IMAGE): tensor `[B, H, W, 3]` in `[0, 1]`.
 
 ### LoadSegmentationPNG
