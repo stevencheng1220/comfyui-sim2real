@@ -69,7 +69,9 @@ dependency audit, and a secret scan on every push. Agent rules are in [`CLAUDE.m
 
 Loads a metric depth map from a `.npy` file.
 
-- Input `file_path` (STRING): path to the `.npy` file; non-float32 arrays are cast to float32.
+- Input `file_path` (STRING): path to a `.npy` file holding a 2-D `[H, W]` array; non-float32
+  arrays are cast to float32.
+- A file rewritten at the same path loads again on the next run.
 - Output `depth` (IMAGE): tensor `[1, H, W, 1]` in meters.
 
 ### SimDepthToControlNet
@@ -78,8 +80,8 @@ Converts metric depth to ControlNet depth: clips to `[near, far]`, normalizes, a
 is white and far is black.
 
 - Input `depth` (IMAGE): from `LoadDepthNPY`; a 3-channel input uses its first channel.
-- Input `near` (FLOAT, default `0.1`) and `far` (FLOAT, default `10.0`): clipping distances in
-  meters; `near` must be less than `far`.
+- Input `near` (FLOAT, default `0.1`, range 0.0–1000.0) and `far` (FLOAT, default `10.0`, range
+  0.1–1000.0): clipping distances in meters; `near` must be less than `far`.
 - Output `depth_controlnet` (IMAGE): tensor `[B, H, W, 3]` in `[0, 1]`.
 
 ### LoadSegmentationPNG
@@ -88,6 +90,7 @@ Loads an instance segmentation map. Rejects anything but a 16-bit grayscale PNG 
 since 8 bits cannot hold the instance ids.
 
 - Input `file_path` (STRING): path to the PNG.
+- A file rewritten at the same path loads again on the next run.
 - Output `segmentation` (SEGMENTATION): tensor `[1, H, W]` of int32 instance ids.
 
 ### InstanceSegToADE20K
@@ -101,4 +104,5 @@ Colors an instance map with the ADE20K palette for segmentation ControlNets.
 - Output `segmentation_ade20k` (IMAGE): RGB tensor `[1, H, W, 3]` in `[0, 1]`.
 
 Instance id 0 is always background (black) and cannot be mapped. Any other id in the map that is
-missing from `id_to_class` raises an error.
+missing from `id_to_class` raises an error. A negative or repeated instance id in `id_to_class`
+also raises an error; `"1"` and `"01"` are the same id.

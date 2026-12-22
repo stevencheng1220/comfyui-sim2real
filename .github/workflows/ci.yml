@@ -51,8 +51,10 @@ jobs:
       - name: Export the lock for the audit
         run: uv export --locked --all-extras --no-emit-project --format pylock.toml -o pylock.toml
 
+      # CVE-2026-137940 affects every released Pillow, and this package never calls ImageMath.
+      # Remove the flag when Pillow 13.1.0, the patched version, is released.
       - name: Dependency audit
-        run: pip-audit --locked .
+        run: pip-audit --locked . --ignore-vuln CVE-2026-137940
 
       # Tracked files only: the checkout also holds .git and .venv. pipefail fails the step when
       # git ls-files fails; with no path, betterleaks fs scans the whole working directory.

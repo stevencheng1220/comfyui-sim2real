@@ -88,13 +88,13 @@ ADE20K_CLASS_NAMES = [
 # fmt: on
 
 # Number of semantic classes (excluding background)
-NUM_CLASSES = 150
+NUM_CLASSES = len(_ADE20K_PALETTE_150)
 
 # Instance id 0 is the background; it always maps to ADE20K class 0
 BACKGROUND_INSTANCE_ID = 0
 BACKGROUND_CLASS_ID = 0
 
-# Channel count of an RGB depth image
+# Channel count of an RGB image
 RGB_CHANNEL_COUNT = 3
 
 # A segmentation tensor is [1, H, W]
