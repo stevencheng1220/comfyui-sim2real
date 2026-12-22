@@ -87,9 +87,9 @@ class LoadDepthNPY:
         if depth.dtype != np.float32:
             depth = depth.astype(np.float32)
 
-        tensor = torch.from_numpy(depth).unsqueeze(0).unsqueeze(-1)
+        depth_tensor = torch.from_numpy(depth).unsqueeze(0).unsqueeze(-1)
 
-        return (tensor,)
+        return (depth_tensor,)
 
 
 class SimDepthToControlNet:
@@ -178,7 +178,7 @@ class SimDepthToControlNet:
         depth_inverted = 1.0 - depth_normalized
 
         # Expand to RGB (ControlNet expects 3 channels)
-        depth_rgb = depth_inverted.expand(-1, -1, -1, 3)
+        depth_rgb = depth_inverted.expand(-1, -1, -1, RGB_CHANNEL_COUNT)
 
         return (depth_rgb,)
 
@@ -241,24 +241,25 @@ class LoadSegmentationPNG:
         if path.suffix.lower() != ".png":
             raise SegmentationFormatError(f"Expected PNG file, got: {path.suffix}")
 
-        img = Image.open(path)
+        segmentation_image = Image.open(path)
 
-        if img.mode != "I;16":
+        if segmentation_image.mode != "I;16":
             raise SegmentationFormatError(
-                f"Expected 16-bit grayscale PNG (mode I;16), got mode: {img.mode}. "
+                "Expected 16-bit grayscale PNG (mode I;16), "
+                f"got mode: {segmentation_image.mode}. "
                 f"8-bit images cannot preserve instance IDs."
             )
 
         # Convert to numpy array (PIL returns uint16 for I;16 mode)
-        seg_array = np.array(img)
+        seg_array = np.array(segmentation_image)
 
         # Convert to int32 to preserve full range and match downstream expectations
         seg_int32 = seg_array.astype(np.int32)
 
         # Create torch tensor with batch dimension [1, H, W]
-        tensor = torch.from_numpy(seg_int32).unsqueeze(0)
+        segmentation_tensor = torch.from_numpy(seg_int32).unsqueeze(0)
 
-        return (tensor,)
+        return (segmentation_tensor,)
 
 
 class InstanceSegToADE20K:
@@ -269,7 +270,7 @@ class InstanceSegToADE20K:
 
     The id_to_class parameter maps instance IDs to ADE20K class IDs:
         - Keys: Instance IDs as strings (e.g., "1", "2", "3")
-        - Values: ADE20K class IDs (1-150, see ade20k_palette.py for class names)
+        - Values: ADE20K class IDs (1-150, see ADE20K_CLASS_NAMES in constants.py)
 
     Special handling:
         - Instance ID 0 always maps to ADE20K class 0 (background, black)
@@ -362,7 +363,8 @@ class InstanceSegToADE20K:
         # Build lookup table for vectorized conversion
         # Find max instance ID to size the lookup table
         max_instance_id = max(unique_ids)
-        lookup_table = np.zeros((max_instance_id + 1, 3), dtype=np.uint8)
+        lookup_table_shape = (max_instance_id + 1, RGB_CHANNEL_COUNT)
+        lookup_table = np.zeros(lookup_table_shape, dtype=np.uint8)
 
         for instance_id, class_id in mapping.items():
             if instance_id <= max_instance_id:
@@ -375,6 +377,6 @@ class InstanceSegToADE20K:
 
         # Convert to float32 [0, 1] and add batch dimension
         rgb_float = rgb_uint8.astype(np.float32) / 255.0
-        tensor = torch.from_numpy(rgb_float).unsqueeze(0)  # [1, H, W, 3]
+        rgb_tensor = torch.from_numpy(rgb_float).unsqueeze(0)  # [1, H, W, 3]
 
-        return (tensor,)
+        return (rgb_tensor,)
