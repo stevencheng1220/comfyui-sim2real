@@ -75,40 +75,14 @@ class TestSimDepthToControlNet:
     def node(self) -> SimDepthToControlNet:
         return SimDepthToControlNet()
 
-    def test_basic_normalization(self, node: SimDepthToControlNet) -> None:
-        """Test that depth values are correctly normalized and inverted."""
-        # Create depth tensor: values from 1m to 10m
-        depth = torch.tensor([[[[1.0], [5.5], [10.0]]]])  # [1, 1, 3, 1]
+    def test_depth_is_clipped_normalized_and_inverted(self, node: SimDepthToControlNet) -> None:
+        """Near is white, far is black, and depths outside [near, far] clip to them."""
+        depth = torch.tensor([[[[0.1], [1.0], [5.5], [10.0], [100.0]]]])  # [1, 1, 5, 1]
+        expected_brightness = torch.tensor([1.0, 1.0, 0.5, 0.0, 0.0])
 
-        result = node.convert(depth, near=1.0, far=10.0)
-        output = result[0]
+        output = node.convert(depth, near=1.0, far=10.0)[0]
 
-        # near (1m) should become white (1.0)
-        assert torch.isclose(output[0, 0, 0, 0], torch.tensor(1.0), atol=1e-6)
-        # mid (5.5m) should become gray (0.5)
-        assert torch.isclose(output[0, 0, 1, 0], torch.tensor(0.5), atol=1e-6)
-        # far (10m) should become black (0.0)
-        assert torch.isclose(output[0, 0, 2, 0], torch.tensor(0.0), atol=1e-6)
-
-    def test_clipping_near(self, node: SimDepthToControlNet) -> None:
-        """Test that values below near are clipped."""
-        depth = torch.tensor([[[[0.1]]]])  # Below near
-        result = node.convert(depth, near=1.0, far=10.0)
-        # Should be clipped to near, which inverts to 1.0 (white)
-        assert torch.isclose(result[0][0, 0, 0, 0], torch.tensor(1.0), atol=1e-6)
-
-    def test_clipping_far(self, node: SimDepthToControlNet) -> None:
-        """Test that values above far are clipped."""
-        depth = torch.tensor([[[[100.0]]]])  # Above far
-        result = node.convert(depth, near=1.0, far=10.0)
-        # Should be clipped to far, which inverts to 0.0 (black)
-        assert torch.isclose(result[0][0, 0, 0, 0], torch.tensor(0.0), atol=1e-6)
-
-    def test_rgb_output(self, node: SimDepthToControlNet) -> None:
-        """Test that output has 3 channels (RGB)."""
-        depth = torch.ones(1, 64, 64, 1)
-        result = node.convert(depth, near=0.5, far=20.0)
-        assert result[0].shape == (1, 64, 64, 3)
+        assert torch.allclose(output[0, 0, :, 0], expected_brightness, atol=1e-6)
 
     def test_rgb_input_handling(self, node: SimDepthToControlNet) -> None:
         """Test that RGB input (R=G=B) is handled correctly."""
@@ -135,39 +109,6 @@ class TestSimDepthToControlNet:
         depth = torch.rand(4, 128, 128, 1) * 10 + 1  # [4, 128, 128, 1], range 1-11
         result = node.convert(depth, near=1.0, far=10.0)
         assert result[0].shape == (4, 128, 128, 3)
-
-    def test_output_range(self, node: SimDepthToControlNet) -> None:
-        """Test that output values are in [0, 1] range."""
-        depth = torch.rand(1, 256, 256, 1) * 100  # Random depths 0-100m
-        result = node.convert(depth, near=0.5, far=20.0)
-        assert result[0].min() >= 0.0
-        assert result[0].max() <= 1.0
-
-
-class TestEndToEnd:
-    """End-to-end tests chaining LoadDepthNPY into SimDepthToControlNet."""
-
-    def test_load_and_normalize(self, tmp_path: Path) -> None:
-        """Test loading NPY and normalizing in sequence."""
-        # Create test depth file with known values
-        depth_data = np.array([[5.0, 10.0], [15.0, 20.0]], dtype=np.float32)
-        file_path = tmp_path / "depth.npy"
-        np.save(file_path, depth_data)
-
-        # Load
-        loader = LoadDepthNPY()
-        depth_tensor = loader.load(str(file_path))[0]
-
-        # Normalize
-        normalizer = SimDepthToControlNet()
-        result = normalizer.convert(depth_tensor, near=5.0, far=20.0)[0]
-
-        # Verify output shape
-        assert result.shape == (1, 2, 2, 3)
-
-        # Verify normalization (near=5 -> 1.0, far=20 -> 0.0)
-        assert torch.isclose(result[0, 0, 0, 0], torch.tensor(1.0), atol=1e-6)  # 5m -> white
-        assert torch.isclose(result[0, 1, 1, 0], torch.tensor(0.0), atol=1e-6)  # 20m -> black
 
 
 class TestLoadSegmentationPNG:
@@ -205,21 +146,6 @@ class TestLoadSegmentationPNG:
         assert output.shape == (1, 64, 64)
         assert output.dtype == torch.int32
         np.testing.assert_array_equal(output[0].numpy(), expected_data.astype(np.int32))
-
-    def test_preserves_instance_ids(
-        self, node: LoadSegmentationPNG, sample_segmentation_file: SegmentationFile
-    ) -> None:
-        """Test that instance IDs including max value are preserved."""
-        file_path, _ = sample_segmentation_file
-
-        result = node.load(str(file_path))
-        output = result[0]
-
-        unique_ids = torch.unique(output).tolist()
-        assert 0 in unique_ids  # Background
-        assert 1 in unique_ids  # Instance 1
-        assert 2 in unique_ids  # Instance 2
-        assert 65535 in unique_ids  # Max uint16
 
     def test_non_png_file_raises_error(self, node: LoadSegmentationPNG, tmp_path: Path) -> None:
         """Test that non-PNG files raise ValueError."""

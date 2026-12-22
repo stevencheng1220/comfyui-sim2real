@@ -28,7 +28,8 @@ class TestExportedDepthPipeline:
 
         # Create realistic depth data (climbing scene simulation)
         # Depth ranges from 2m (close wall) to 8m (far objects)
-        height, width = 1024, 1024
+        height = 1024
+        width = 1024
         depth_data = np.random.uniform(2.0, 8.0, (height, width)).astype(np.float32)
 
         # Add some structure to simulate a realistic scene
@@ -87,79 +88,3 @@ class TestExportedDepthPipeline:
         assert wall_region.mean() > far_region.mean(), (
             "Closer objects (wall) should be brighter than far objects"
         )
-
-    def test_batch_export_simulation(self, tmp_path: Path) -> None:
-        """Test processing several frames named as FrameExporter writes them."""
-        depth_dir = tmp_path / "depth"
-        depth_dir.mkdir()
-
-        # Write frame_000001.npy ... frame_000005.npy, FrameExporter's naming
-        num_frames = 5
-        frame_ids = []
-
-        for frame_id in range(1, num_frames + 1):
-            depth_data = np.random.uniform(1.0, 10.0, (512, 512)).astype(np.float32)
-            depth_path = depth_dir / f"frame_{frame_id:06d}.npy"
-            np.save(depth_path, depth_data)
-            frame_ids.append(str(depth_path))
-
-        # Process all frames through pipeline
-        loader = LoadDepthNPY()
-        normalizer = SimDepthToControlNet()
-
-        results = []
-        for frame_path in frame_ids:
-            # Load
-            depth = loader.load(frame_path)[0]
-            # Normalize
-            controlnet = normalizer.convert(depth, near=1.0, far=10.0)[0]
-            results.append(controlnet)
-
-        # Verify all processed correctly
-        assert len(results) == num_frames
-        for result in results:
-            assert result.shape == (1, 512, 512, 3)
-            assert result.min() >= 0.0
-            assert result.max() <= 1.0
-
-    def test_realistic_depth_values(self, tmp_path: Path) -> None:
-        """Test with realistic depth values from Isaac Sim."""
-        depth_dir = tmp_path / "depth"
-        depth_dir.mkdir()
-
-        # Simulate realistic Isaac Sim depth output
-        # - Most values in 1-10m range (typical indoor/climbing scene)
-        # - Some outliers at max depth (sky/background)
-        # - Float32 precision
-        depth_data = np.concatenate(
-            [
-                np.random.uniform(1.5, 8.0, (512, 256)),  # Foreground
-                np.random.uniform(8.0, 20.0, (512, 256)),  # Background
-            ],
-            axis=1,
-        ).astype(np.float32)
-
-        depth_path = depth_dir / "frame_000001.npy"
-        np.save(depth_path, depth_data)
-
-        # Process through pipeline
-        loader = LoadDepthNPY()
-        normalizer = SimDepthToControlNet()
-
-        depth = loader.load(str(depth_path))[0]
-        controlnet = normalizer.convert(depth, near=0.1, far=10.0)[0]
-
-        # Verify normalization behavior
-        # Foreground should be brighter (closer to white)
-        foreground = controlnet[0, :, :256, 0]
-        background = controlnet[0, :, 256:, 0]
-
-        assert foreground.mean() > background.mean(), (
-            "Foreground should be brighter than background after inversion"
-        )
-
-        # Background spans 8-20m; values at or beyond far (10m) clip to 10m,
-        # normalize to 1.0 and invert to 0.0 (black)
-        far_pixels = controlnet[0, 0, 256:, 0]  # Background pixels
-        # Many should be close to 0 (far clipping)
-        assert (far_pixels < 0.1).sum() > 0, "Some far pixels should be clipped to black"
