@@ -1,0 +1,6 @@
+schema_version: 1
+runs:
+  audit:
+    last_run: 2026-12-22T00:55:31Z
+    commit: dfe830b
+    flags: --high-and-medium docs-scope=default
